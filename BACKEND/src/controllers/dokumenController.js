@@ -3,6 +3,7 @@ const {
   Penugasan, Pkpt, User, Pihak, sequelize
 } = require('../models');
 const writeLog = require('../utils/writelog');
+const { STATUS_TANPA_TL, tanpaTl } = require('../utils/statusRekomendasi');
 const { Op } = require('sequelize');
 const fs = require('fs');
 const { sendFileDownload } = require('../utils/downloadFile');
@@ -218,6 +219,13 @@ const createDokumen = async (req, res) => {
         // Simpan rekomendasi per temuan
         if (t.rekomendasi && Array.isArray(t.rekomendasi)) {
           for (const r of t.rekomendasi) {
+            if (r.adalah_tgr && tanpaTl(r.perlu_tl)) {
+              await transaction.rollback();
+              return res.status(400).json({
+                success: false,
+                message: 'Rekomendasi TGR wajib ditindaklanjuti, tidak bisa ditandai tidak perlu TL.'
+              });
+            }
             await Rekomendasi.create({
               temuan_id: temuanBaru.id,
               uraian_rekomendasi: r.uraian_rekomendasi,
@@ -227,7 +235,7 @@ const createDokumen = async (req, res) => {
               nilai_temuan: r.adalah_tgr ? r.nilai_temuan : null,
               nilai_terlunasi: 0,
               batas_waktu_tl: r.batas_waktu_tl || null,
-              status: 'Belum Ditindaklanjuti',
+              status: tanpaTl(r.perlu_tl) ? STATUS_TANPA_TL : 'Belum Ditindaklanjuti',
               created_by: user.id
             }, { transaction });
           }

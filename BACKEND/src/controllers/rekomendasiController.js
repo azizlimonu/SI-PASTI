@@ -4,6 +4,8 @@ const {
   SetoranTgr, sequelize
 } = require('../models');
 const writeLog = require('../utils/writelog');
+const { STATUS_TANPA_TL, tanpaTl } = require('../utils/statusRekomendasi');
+const { resolvePihak, PihakInputError } = require('../utils/pihakRekomendasi');
 const { sendFileDownload } = require('../utils/downloadFile');
 const {
   bolehAkses, keirbananDariTemuan, keirbananDariRekomendasi, tolakAkses
@@ -78,14 +80,14 @@ const createRekomendasi = async (req, res) => {
     const {
       temuan_id, uraian_rekomendasi, pihak_id, pihak,
       ditujukan_kepada, adalah_tgr, nilai_temuan,
-      batas_waktu_tl
+      batas_waktu_tl, perlu_tl
     } = req.body;
     const user = req.user;
 
-    if (!temuan_id || !uraian_rekomendasi || !ditujukan_kepada) {
+    if (!temuan_id || !uraian_rekomendasi) {
       return res.status(400).json({
         success: false,
-        message: 'Temuan, uraian rekomendasi, dan ditujukan kepada wajib diisi.'
+        message: 'Temuan dan uraian rekomendasi wajib diisi.'
       });
     }
 
@@ -93,6 +95,13 @@ const createRekomendasi = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Nilai temuan wajib diisi untuk temuan TGR.'
+      });
+    }
+
+    if (adalah_tgr && tanpaTl(perlu_tl)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Rekomendasi TGR wajib ditindaklanjuti, tidak bisa ditandai tidak perlu TL.'
       });
     }
 
@@ -124,40 +133,38 @@ const createRekomendasi = async (req, res) => {
       });
     }
 
-    let finalPihakId = pihak_id || null;
-
-    if (!finalPihakId && pihak && pihak.nama && pihak.jenis_pihak) {
-      const validJenis = ['ASN', 'Instansi/OPD', 'Perusahaan', 'Perorangan', 'Lainnya'];
-      if (!validJenis.includes(pihak.jenis_pihak)) {
-        return res.status(400).json({
-          success: false,
-          message: 'Jenis pihak tidak valid.'
-        });
+    // Penerima rekomendasi: pihak tersimpan (pihak_id) atau data baru (instansi, nama, NIP/NIK, jabatan)
+    let finalPihakId = null;
+    let ditujukanKepada = ditujukan_kepada;
+    try {
+      const hasil = await resolvePihak({ pihak_id, pihak }, user, { wajibNama: !!adalah_tgr });
+      if (hasil.pihak) {
+        finalPihakId = hasil.pihak.id;
+        ditujukanKepada = hasil.ditujukan_kepada;
       }
-      const pihakBaru = await Pihak.create({
-        nama: pihak.nama,
-        nip: pihak.nip || null,
-        nik: pihak.nik || null,
-        jabatan: pihak.jabatan || null,
-        instansi_perusahaan: pihak.instansi_perusahaan || null,
-        jenis_pihak: pihak.jenis_pihak,
-        jenis_pihak_lainnya: pihak.jenis_pihak === 'Lainnya' ? (pihak.jenis_pihak_lainnya || null) : null,
-        keterangan: pihak.keterangan || null,
-        created_by: user.id
+    } catch (err) {
+      if (err instanceof PihakInputError) {
+        return res.status(err.status).json({ success: false, message: err.message });
+      }
+      throw err;
+    }
+    if (!ditujukanKepada) {
+      return res.status(400).json({
+        success: false,
+        message: 'Ditujukan kepada wajib diisi.'
       });
-      finalPihakId = pihakBaru.id;
     }
 
     const rekomendasi = await Rekomendasi.create({
       temuan_id,
       uraian_rekomendasi,
       pihak_id: finalPihakId,
-      ditujukan_kepada,
+      ditujukan_kepada: ditujukanKepada,
       adalah_tgr: adalah_tgr || false,
       nilai_temuan: adalah_tgr ? nilai_temuan : null,
       nilai_terlunasi: 0,
       batas_waktu_tl: batas_waktu_tl || null,
-      status: 'Belum Ditindaklanjuti',
+      status: tanpaTl(perlu_tl) ? STATUS_TANPA_TL : 'Belum Ditindaklanjuti',
       created_by: user.id
     });
 
@@ -166,7 +173,7 @@ const createRekomendasi = async (req, res) => {
       user.nama,
       'Tambah Rekomendasi',
       'Rekomendasi',
-      `${ditujukan_kepada} — ${temuan.judul_temuan}`,
+      `${ditujukanKepada} : ${temuan.judul_temuan}`,
       temuan.dokumen.penugasan.pkpt.keirbanan
     );
 
@@ -191,7 +198,7 @@ const updateRekomendasi = async (req, res) => {
     const {
       uraian_rekomendasi, pihak_id, ditujukan_kepada,
       adalah_tgr, nilai_temuan, nilai_terlunasi,
-      batas_waktu_tl, status
+      batas_waktu_tl, status, perlu_tl
     } = req.body;
     const user = req.user;
 
@@ -223,6 +230,32 @@ const updateRekomendasi = async (req, res) => {
       return res.status(403).json({
         success: false,
         message: `Akses ditolak.`
+      });
+    }
+
+    // "Perlu / tidak perlu tindak lanjut": rekomendasi tanpa TL, mis. "pertahankan hal yang baik"
+    let statusBaru = status || rekomendasi.status;
+    if (perlu_tl !== undefined) {
+      if (tanpaTl(perlu_tl)) {
+        const jumlahTl = await TindakLanjut.count({ where: { rekomendasi_id: rekomendasi.id } });
+        if (jumlahTl > 0) {
+          return res.status(400).json({
+            success: false,
+            message: 'Rekomendasi sudah memiliki tindak lanjut, tidak bisa ditandai tidak perlu TL.'
+          });
+        }
+        statusBaru = STATUS_TANPA_TL;
+      } else if (rekomendasi.status === STATUS_TANPA_TL) {
+        statusBaru = 'Belum Ditindaklanjuti';
+      }
+    } else if (rekomendasi.status === STATUS_TANPA_TL) {
+      statusBaru = STATUS_TANPA_TL; // status tidak berubah kecuali lewat perlu_tl
+    }
+    const tgrBaru = adalah_tgr !== undefined ? adalah_tgr : rekomendasi.adalah_tgr;
+    if (tgrBaru && statusBaru === STATUS_TANPA_TL) {
+      return res.status(400).json({
+        success: false,
+        message: 'Rekomendasi TGR wajib ditindaklanjuti, tidak bisa ditandai tidak perlu TL.'
       });
     }
 

@@ -69,7 +69,7 @@
                 >{{ rek.status }}</span
               >
               <button
-                v-if="canEdit"
+                v-if="canEdit && rek.status !== 'Tidak Perlu TL'"
                 class="btn-icon-sm"
                 title="Override status manual"
                 @click="openStatusOverride(rek)"
@@ -280,11 +280,11 @@
             v-else
             style="font-size:0.78rem; color:var(--text-muted); margin-top:0.75rem;"
           >
-            Belum ada tindak lanjut.
+            {{ rek.status === 'Tidak Perlu TL' ? 'Rekomendasi ini tidak memerlukan bukti tindak lanjut.' : 'Belum ada tindak lanjut.' }}
           </p>
 
           <button
-            v-if="canEdit"
+            v-if="canEdit && rek.status !== 'Tidak Perlu TL'"
             class="btn-secondary"
             style="font-size:0.75rem; margin-top:0.75rem;"
             @click="openTambahTL(rek)"
@@ -348,59 +348,6 @@
             placeholder="Judul bukti"
             style="margin-top:0.5rem;"
           />
-        </div>
-
-        <!-- Opsional: sekaligus catat setoran TGR — cuma mode tambah & rekomendasi TGR -->
-        <div
-          v-if="!editingTL && activeRekomendasi?.adalah_tgr"
-          style="border-top:1px solid var(--border-color); padding-top:1rem;"
-        >
-          <label
-            style="display:flex; align-items:center; gap:0.5rem; font-size:0.82rem; color:var(--text-primary); cursor:pointer;"
-          >
-            <input v-model="catatSetoran" type="checkbox" />
-            Sekaligus catat setoran TGR?
-          </label>
-
-          <div
-            v-if="catatSetoran"
-            style="display:flex; flex-direction:column; gap:1rem; margin-top:0.75rem; padding:0.875rem; border-radius:0.6rem; background:rgba(139,92,246,0.06); border:1px solid rgba(139,92,246,0.2);"
-          >
-            <div>
-              <label class="input-label">Jumlah Setoran (Rp) *</label>
-              <input
-                v-model.number="setoranForm.jumlah_setoran"
-                type="number"
-                min="0"
-                class="input-field"
-              />
-            </div>
-            <div>
-              <label class="input-label">Tanggal Setor *</label>
-              <input
-                v-model="setoranForm.tanggal_setor"
-                type="date"
-                class="input-field"
-              />
-            </div>
-            <div>
-              <label class="input-label">Keterangan (opsional)</label>
-              <input
-                v-model="setoranForm.keterangan"
-                type="text"
-                class="input-field"
-              />
-            </div>
-            <div>
-              <label class="input-label">Bukti Setoran *</label>
-              <AppDropzone
-                v-model="setoranBuktiFile"
-                v-model:link="setoranBuktiLink"
-                accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                hint="PDF/gambar bukti setor atau link"
-              />
-            </div>
-          </div>
         </div>
 
         <div v-if="errorMsg" class="alert-danger">
@@ -556,18 +503,6 @@ const buktiFile = ref(null)
 const buktiLink = ref('')
 const buktiJudul = ref('')
 
-const catatSetoran = ref(false)
-const setoranForm = ref({ jumlah_setoran: null, tanggal_setor: '', keterangan: '' })
-const setoranBuktiFile = ref(null)
-const setoranBuktiLink = ref('')
-
-const resetSetoranForm = () => {
-  catatSetoran.value = false
-  setoranForm.value = { jumlah_setoran: null, tanggal_setor: '', keterangan: '' }
-  setoranBuktiFile.value = null
-  setoranBuktiLink.value = ''
-}
-
 const openTambahTL = (rek) => {
   activeRekomendasi.value = rek
   editingTL.value = null
@@ -575,7 +510,6 @@ const openTambahTL = (rek) => {
   buktiFile.value = null
   buktiLink.value = ''
   buktiJudul.value = ''
-  resetSetoranForm()
   errorMsg.value = ''
   showTLModal.value = true
 }
@@ -590,8 +524,7 @@ const openEditTL = (rek, tl) => {
   }
   buktiFile.value = null
   buktiLink.value = ''
-  buktiJudul.value = ''
-  resetSetoranForm()
+    buktiJudul.value = ''
   errorMsg.value = ''
   showTLModal.value = true
 }
@@ -599,17 +532,6 @@ const openEditTL = (rek, tl) => {
 const submitTL = async () => {
   submitting.value = true
   errorMsg.value = ''
-
-  if (catatSetoran.value && (!setoranForm.value.jumlah_setoran || !setoranForm.value.tanggal_setor)) {
-    errorMsg.value = 'Jumlah dan tanggal setoran wajib diisi kalau ingin sekaligus dicatat.'
-    submitting.value = false
-    return
-  }
-  if (catatSetoran.value && !setoranBuktiFile.value && !setoranBuktiLink.value) {
-    errorMsg.value = 'Bukti setoran wajib diisi (file atau link).'
-    submitting.value = false
-    return
-  }
 
   let tlId
   if (editingTL.value) {
@@ -647,21 +569,6 @@ const submitTL = async () => {
       link_bukti: buktiLink.value,
       tindak_lanjut_id: tlId
     })
-  }
-
-  // Sekaligus catat setoran TGR kalau diisi (cuma mode tambah)
-  if (!editingTL.value && catatSetoran.value) {
-    try {
-      await dokumenService.tambahSetoranTgr(activeRekomendasi.value.id, {
-        jumlah_setoran: setoranForm.value.jumlah_setoran,
-        tanggal_setor: setoranForm.value.tanggal_setor,
-        keterangan: setoranForm.value.keterangan,
-        file: setoranBuktiFile.value,
-        link_bukti: setoranBuktiLink.value
-      })
-    } catch (e) {
-      toast.error('Tindak lanjut tersimpan, tapi setoran gagal: ' + (e.response?.data?.message || 'terjadi kesalahan'))
-    }
   }
 
   toast.success(editingTL.value ? 'Tindak lanjut berhasil diupdate.' : 'Tindak lanjut berhasil ditambahkan.')

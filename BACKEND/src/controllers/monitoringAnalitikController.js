@@ -1,6 +1,7 @@
 const { QueryTypes } = require('sequelize');
 const { sequelize } = require('../models');
 const { getKeirbanFilter } = require('../middleware/auth');
+const { STATUS_TANPA_TL } = require('../utils/statusRekomendasi');
 
 // ═══════════════════════════════════════════
 // HELPER
@@ -102,7 +103,7 @@ const getSumber = async (req, res) => {
     const kosong = () => ({
       penugasan: { total: 0, selesai: 0, dalam_proses: 0, belum_mulai: 0, ada_lhp: 0, progress_persen: 0 },
       temuan: { total: 0 },
-      rekomendasi: { total: 0, belum: 0, dalam_proses: 0, selesai: 0, progress_persen: 0 },
+      rekomendasi: { total: 0, belum: 0, dalam_proses: 0, selesai: 0, tanpa_tl: 0, progress_persen: 0 },
       tgr: { total_nilai: 0, total_terlunasi: 0, sisa: 0, persen_lunas: 0 }
     });
     const data = { PKPT: kosong(), NON_PKPT: kosong() };
@@ -123,6 +124,7 @@ const getSumber = async (req, res) => {
       if (r.status === 'Belum Ditindaklanjuti') d.rekomendasi.belum += jml;
       if (r.status === 'Dalam Proses') d.rekomendasi.dalam_proses += jml;
       if (r.status === 'Selesai') d.rekomendasi.selesai += jml;
+      if (r.status === STATUS_TANPA_TL) { d.rekomendasi.tanpa_tl += jml; return; } // tidak ikut total/progress
       d.rekomendasi.total += jml;
       d.tgr.total_nilai += num(r.tgr_total);
       d.tgr.total_terlunasi += num(r.tgr_terlunasi);
@@ -187,7 +189,8 @@ const getPenugasanProgress = async (req, res) => {
               (SELECT COUNT(*) FROM temuan t
                  JOIN dokumen_penugasans d ON d.id = t.dokumen_penugasan_id
                 WHERE d.penugasan_id = p.id) AS jumlah_temuan,
-              ${hitung()} AS jumlah_rekomendasi,
+                           ${hitung("AND r.status <> 'Tidak Perlu TL'")} AS jumlah_rekomendasi,
+              ${hitung("AND r.status = 'Tidak Perlu TL'")} AS rek_tanpa_tl,
               ${hitung("AND r.status = 'Belum Ditindaklanjuti'")} AS rek_belum,
               ${hitung("AND r.status = 'Dalam Proses'")} AS rek_proses,
               ${hitung("AND r.status = 'Selesai'")} AS rek_selesai,
@@ -222,7 +225,8 @@ const getPenugasanProgress = async (req, res) => {
         rekomendasi: {
           belum: num(r.rek_belum),
           dalam_proses: num(r.rek_proses),
-          selesai: num(r.rek_selesai)
+          selesai: num(r.rek_selesai),
+          tanpa_tl: num(r.rek_tanpa_tl)
         },
         progress_tl_persen: persen(num(r.rek_selesai), jmlRek),
         tgr: {
@@ -500,7 +504,7 @@ const getKinerja = async (req, res) => {
                        THEN GREATEST(r.nilai_temuan - r.nilai_terlunasi, 0) ELSE 0 END) AS sisa_tgr
        ${DARI_REKOMENDASI}
        LEFT JOIN pihaks ph ON ph.id = r.pihak_id
-       WHERE r.status <> 'Selesai'${scope.sql}
+              WHERE r.status NOT IN ('Selesai', 'Tidak Perlu TL')${scope.sql}
        GROUP BY r.pihak_id, ph.nama
        ORDER BY jumlah DESC, sisa_tgr DESC, nama ASC LIMIT 5`,
       scope.rep

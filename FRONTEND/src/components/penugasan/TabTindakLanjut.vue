@@ -23,7 +23,7 @@
 
     <div style="display:flex; justify-content:flex-end; margin-bottom:1rem;">
       <button
-        v-if="auth.isAdminTL"
+        v-if="auth.isAdminTL && rekomendasiList.length"
         class="btn-primary"
         @click="showForm = true"
       >
@@ -248,7 +248,7 @@ const loadRekomendasiList = async () => {
     const temuans = await dokumen.fetchTemuan(lhp.id)
     for (const t of (temuans || [])) {
       const reks = await dokumen.fetchRekomendasi(t.id)
-      if (reks) semua.push(...reks)
+         if (reks) semua.push(...reks.filter(r => r.status !== 'Tidak Perlu TL'))
     }
   }
   rekomendasiList.value = semua

@@ -6,6 +6,7 @@ const {
 const writeLog = require('../utils/writelog');
 const { Op } = require('sequelize');
 const { getKeirbanFilter } = require('../middleware/auth');
+const { STATUS_TANPA_TL } = require('../utils/statusRekomendasi');
 const {
   bolehAkses, keirbananDariRekomendasi, bolehAksesBukti, tolakAkses
 } = require('../utils/akses');
@@ -200,6 +201,14 @@ const createTL = async (req, res) => {
       });
     }
 
+    if (rekomendasi.status === STATUS_TANPA_TL) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Rekomendasi ini ditandai tidak perlu tindak lanjut.'
+      });
+    }
+
     // Buat TL
     const tl = await TindakLanjut.create({
       rekomendasi_id,
@@ -303,6 +312,18 @@ const createTLBatch = async (req, res) => {
       if (!bolehAkses(user, keirbanan)) {
         await transaction.rollback();
         return tolakAkses(res, user);
+      }
+
+      const tanpaTlCount = await Rekomendasi.count({
+        where: { id: item.rekomendasi_id, status: STATUS_TANPA_TL },
+        transaction
+      });
+      if (tanpaTlCount > 0) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          message: 'Rekomendasi ini ditandai tidak perlu tindak lanjut.'
+        });
       }
 
       const tl = await TindakLanjut.create({
@@ -541,6 +562,7 @@ const deleteTL = async (req, res) => {
 // ═══════════════════════════════════════════
 const updateStatusRekomendasi = async (rekomendasi_id, transaction) => {
   const rekomendasi = await Rekomendasi.findByPk(rekomendasi_id, { transaction });
+  if (rekomendasi.status === STATUS_TANPA_TL) return;
   const semuaTL = await TindakLanjut.findAll({
     where: { rekomendasi_id },
     transaction
@@ -638,6 +660,14 @@ const updateProgressRekomendasi = async (req, res) => {
       });
     }
 
+    if (rekomendasi.status === STATUS_TANPA_TL) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        message: 'Rekomendasi ini ditandai tidak perlu dokumen tindak lanjut.'
+      });
+    }
+
     if (nilai_terlunasi !== undefined) {
       if (!rekomendasi.adalah_tgr) {
         await transaction.rollback();
@@ -715,7 +745,7 @@ const getPenugasanNeedTL = async (req, res) => {
             include: [{
               model: Rekomendasi, as: 'rekomendasis',
               required: true,
-              where: { status: { [Op.ne]: 'Selesai' } },
+              where: { status: { [Op.notIn]: ['Selesai', STATUS_TANPA_TL] } },
               attributes: ['id']
             }]
           }]

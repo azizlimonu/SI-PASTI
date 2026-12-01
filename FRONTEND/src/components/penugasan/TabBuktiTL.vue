@@ -3,13 +3,6 @@
     <div
       style="display:flex; justify-content:flex-end; gap:0.625rem; margin-bottom:1rem;"
     >
-      <button
-        v-if="auth.isAdminTL"
-        class="btn-secondary"
-        @click="openSetoranForm"
-      >
-        Catat Setoran TGR
-      </button>
       <button v-if="auth.isAdminTL" class="btn-primary" @click="openBuktiForm">
         <svg
           xmlns="http://www.w3.org/2000/svg"
@@ -426,6 +419,79 @@
             hint="PDF, DOC, JPG, PNG (Maks. 20MB) atau link"
           />
         </div>
+        <!-- Setoran TGR (opsional): muncul jika tindak lanjut yang dipilih milik rekomendasi TGR -->
+        <div
+          v-if="rekomendasiTgrTerpilih.length"
+          style="border-top:1px solid var(--border-color); padding-top:1rem;"
+        >
+          <label
+            style="display:flex; align-items:center; gap:0.5rem; font-size:0.82rem; color:var(--text-primary); cursor:pointer;"
+          >
+            <input v-model="form.catat_setoran" type="checkbox" />
+            Bukti ini adalah bukti setoran TGR (catat pembayaran sekaligus)
+          </label>
+
+          <div
+            v-if="form.catat_setoran"
+            style="display:flex; flex-direction:column; gap:1rem; margin-top:0.75rem; padding:0.875rem; border-radius:0.6rem; background:rgba(139,92,246,0.06); border:1px solid rgba(139,92,246,0.2);"
+          >
+            <p style="font-size:0.72rem; color:var(--text-muted); margin:0;">
+              File/link di atas otomatis menjadi bukti setor. Terlunasi, sisa,
+              dan status TGR dihitung ulang otomatis.
+            </p>
+            <div>
+              <label class="input-label"
+                >Rekomendasi TGR <span style="color:#f87171;">*</span></label
+              >
+              <select
+                v-model="form.setoran_rekomendasi_id"
+                class="select-field"
+              >
+                <option
+                  v-for="r in rekomendasiTgrTerpilih"
+                  :key="r.id"
+                  :value="r.id"
+                >
+                  {{ r.ditujukan_kepada }} — Sisa
+                  {{ formatRupiah((r.nilai_temuan || 0) - (r.nilai_terlunasi || 0)) }}
+                </option>
+              </select>
+            </div>
+            <div>
+              <label class="input-label"
+                >Jumlah Setoran (Rp)
+                <span style="color:#f87171;">*</span></label
+              >
+              <input
+                v-model.number="form.setoran_jumlah"
+                type="number"
+                min="0"
+                class="input-field"
+                placeholder="0"
+              />
+            </div>
+            <div>
+              <label class="input-label"
+                >Tanggal Setor <span style="color:#f87171;">*</span></label
+              >
+              <input
+                v-model="form.setoran_tanggal"
+                type="date"
+                class="input-field"
+              />
+            </div>
+            <div>
+              <label class="input-label">Keterangan Setoran</label>
+              <input
+                v-model="form.setoran_keterangan"
+                type="text"
+                class="input-field"
+                placeholder="Keterangan tambahan (opsional)"
+              />
+            </div>
+          </div>
+        </div>
+
         <div v-if="errorMsg" class="alert-danger">
           <span>{{ errorMsg }}</span>
         </div>
@@ -436,89 +502,6 @@
           <button type="submit" class="btn-primary" :disabled="submitting">
             <span v-if="submitting" class="loading-spinner"></span>
             {{ submitting ? 'Mengupload...' : 'Upload' }}
-          </button>
-        </div>
-      </form>
-    </AppModal>
-
-    <!-- Modal Setoran TGR -->
-    <AppModal v-model="showSetoranForm" title="Catat Setoran TGR" width="34rem">
-      <form
-        @submit.prevent="handleSubmitSetoran"
-        style="display:flex; flex-direction:column; gap:1rem;"
-      >
-        <div>
-          <label class="input-label"
-            >Rekomendasi TGR <span style="color:#f87171;">*</span></label
-          >
-          <select v-model="setoranForm.rekomendasi_id" class="select-field">
-            <option value="">Pilih rekomendasi TGR</option>
-            <option v-for="r in rekomendasiTgr" :key="r.id" :value="r.id">
-              {{ r.ditujukan_kepada }} — Sisa
-              {{ formatRupiah((r.nilai_temuan || 0) - (r.nilai_terlunasi || 0)) }}
-            </option>
-          </select>
-        </div>
-        <div>
-          <label class="input-label"
-            >Jumlah Setoran (Rp) <span style="color:#f87171;">*</span></label
-          >
-          <input
-            v-model.number="setoranForm.jumlah_setoran"
-            type="number"
-            min="0"
-            class="input-field"
-            placeholder="0"
-          />
-        </div>
-        <div>
-          <label class="input-label"
-            >Tanggal Setor <span style="color:#f87171;">*</span></label
-          >
-          <input
-            v-model="setoranForm.tanggal_setor"
-            type="date"
-            class="input-field"
-          />
-        </div>
-        <div>
-          <label class="input-label">Keterangan</label>
-          <input
-            v-model="setoranForm.keterangan"
-            type="text"
-            class="input-field"
-            placeholder="Keterangan tambahan (opsional)"
-          />
-        </div>
-        <div>
-          <label class="input-label"
-            >Bukti Setor <span style="color:#f87171;">*</span></label
-          >
-          <AppDropzone
-            v-model="setoranForm.file"
-            v-model:link="setoranForm.link_bukti"
-            accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-            hint="PDF, DOC, JPG, PNG (Maks. 20MB) atau link"
-          />
-        </div>
-        <div v-if="errorMsgSetoran" class="alert-danger">
-          <span>{{ errorMsgSetoran }}</span>
-        </div>
-        <div style="display:flex; gap:0.75rem; justify-content:flex-end;">
-          <button
-            type="button"
-            class="btn-secondary"
-            @click="showSetoranForm = false"
-          >
-            Batal
-          </button>
-          <button
-            type="submit"
-            class="btn-primary"
-            :disabled="submittingSetoran"
-          >
-            <span v-if="submittingSetoran" class="loading-spinner"></span>
-            {{ submittingSetoran ? 'Menyimpan...' : 'Simpan Setoran' }}
           </button>
         </div>
       </form>
@@ -561,32 +544,29 @@ const dokumen = useDokumenStore()
 
 const loading = ref(false)
 const submitting = ref(false)
-const submittingSetoran = ref(false)
 const buktiList = ref([])
 const temuanLengkap = ref([])
 const showForm = ref(false)
-const showSetoranForm = ref(false)
 const showConfirm = ref(false)
 const deleteTarget = ref(null)
 const errorMsg = ref('')
-const errorMsgSetoran = ref('')
 
-const form = ref({
+const tanggalHariIni = () => new Date().toLocaleDateString('en-CA')
+
+const formKosong = () => ({
   judul_bukti: '',
   keterangan: '',
   file: null,
   link_bukti: '',
-  tindak_lanjut_id: []
+  tindak_lanjut_id: [],
+  catat_setoran: false,
+  setoran_rekomendasi_id: '',
+  setoran_jumlah: null,
+  setoran_tanggal: tanggalHariIni(),
+  setoran_keterangan: ''
 })
 
-const setoranForm = ref({
-  rekomendasi_id: '',
-  jumlah_setoran: null,
-  tanggal_setor: new Date().toISOString().split('T')[0],
-  keterangan: '',
-  file: null,
-  link_bukti: ''
-})
+const form = ref(formKosong())
 
 // Semua TL, hasil flatten dari temuan -> rekomendasi -> tindakLanjuts
 const tlOptions = computed(() => {
@@ -617,6 +597,25 @@ const tgrPersen = (r) => {
   const lunas = r.nilai_terlunasi || 0
   return total > 0 ? Math.min(100, Math.round((lunas / total) * 100)) : 0
 }
+
+// Rekomendasi TGR dari tindak lanjut yang dipilih (dasar pencatatan setoran)
+const rekomendasiTgrTerpilih = computed(() => {
+  const dipilih = tlOptions.value.filter(tl => form.value.tindak_lanjut_id.includes(tl.id))
+  const unik = new Map()
+  for (const tl of dipilih) {
+    if (tl.rekomendasi?.adalah_tgr) unik.set(tl.rekomendasi.id, tl.rekomendasi)
+  }
+  return [...unik.values()]
+})
+
+watch(rekomendasiTgrTerpilih, (daftar) => {
+  if (!daftar.length) {
+    form.value.catat_setoran = false
+    form.value.setoran_rekomendasi_id = ''
+  } else if (!daftar.some(r => r.id === form.value.setoran_rekomendasi_id)) {
+    form.value.setoran_rekomendasi_id = daftar[0].id
+  }
+})
 
 const expandedSetoran = ref({})
 const riwayatSetoran = ref({})
@@ -683,58 +682,37 @@ const loadBukti = async () => {
 }
 
 const openBuktiForm = () => {
-  form.value = { judul_bukti: '', keterangan: '', file: null, link_bukti: '', tindak_lanjut_id: [] }
+  form.value = formKosong()
   errorMsg.value = ''
   showForm.value = true
 }
 
-const openSetoranForm = () => {
-  setoranForm.value = {
-    rekomendasi_id: '',
-    jumlah_setoran: null,
-    tanggal_setor: new Date().toISOString().split('T')[0],
-    keterangan: '',
-    file: null,
-    link_bukti: ''
-  }
-  errorMsgSetoran.value = ''
-  showSetoranForm.value = true
-}
-
 const handleSubmit = async () => {
   errorMsg.value = ''
-  if (!form.value.judul_bukti.trim()) { errorMsg.value = 'Judul bukti wajib diisi.'; return }
-  if (!form.value.tindak_lanjut_id.length) { errorMsg.value = 'Pilih minimal satu tindak lanjut terkait.'; return }
-  if (!form.value.file && !form.value.link_bukti) { errorMsg.value = 'File atau link wajib diisi.'; return }
+  const f = form.value
+  if (!f.judul_bukti.trim()) { errorMsg.value = 'Judul bukti wajib diisi.'; return }
+  if (!f.tindak_lanjut_id.length) { errorMsg.value = 'Pilih minimal satu tindak lanjut terkait.'; return }
+  if (!f.file && !f.link_bukti) { errorMsg.value = 'File atau link wajib diisi.'; return }
+  if (f.catat_setoran) {
+    if (!f.setoran_rekomendasi_id) { errorMsg.value = 'Pilih rekomendasi TGR untuk setoran.'; return }
+    if (!(f.setoran_jumlah > 0)) { errorMsg.value = 'Jumlah setoran wajib diisi (lebih dari 0).'; return }
+    if (!f.setoran_tanggal) { errorMsg.value = 'Tanggal setor wajib diisi.'; return }
+  }
+
+  const { catat_setoran, setoran_rekomendasi_id, setoran_jumlah, setoran_tanggal, setoran_keterangan, ...bukti } = f
+  const payload = catat_setoran
+    ? { ...bukti, setoran_rekomendasi_id, setoran_jumlah, setoran_tanggal, setoran_keterangan }
+    : bukti
 
   submitting.value = true
-  const result = await tlStore.uploadBukti({ ...form.value })
+  const result = await tlStore.uploadBukti(payload)
   submitting.value = false
 
   if (result.success) {
-    toast.success('Bukti berhasil diupload.')
+    toast.success(catat_setoran ? 'Bukti diupload dan setoran TGR dicatat.' : 'Bukti berhasil diupload.')
     showForm.value = false
-    await loadBukti()
-  } else {
-    toast.error(result.message)
-  }
-}
-
-const handleSubmitSetoran = async () => {
-  errorMsgSetoran.value = ''
-  if (!setoranForm.value.rekomendasi_id) { errorMsgSetoran.value = 'Rekomendasi TGR wajib dipilih.'; return }
-  if (!setoranForm.value.jumlah_setoran) { errorMsgSetoran.value = 'Jumlah setoran wajib diisi.'; return }
-  if (!setoranForm.value.tanggal_setor) { errorMsgSetoran.value = 'Tanggal setor wajib diisi.'; return }
-  if (!setoranForm.value.file && !setoranForm.value.link_bukti) { errorMsgSetoran.value = 'File atau link bukti setor wajib diisi.'; return }
-
-  submittingSetoran.value = true
-  const { rekomendasi_id, ...payload } = setoranForm.value
-  const result = await dokumen.tambahSetoranTgr(rekomendasi_id, payload)
-  submittingSetoran.value = false
-
-  if (result.success) {
-    toast.success('Setoran TGR berhasil dicatat.')
-    showSetoranForm.value = false
+    riwayatSetoran.value = {}
+    expandedSetoran.value = {}
     await loadBukti()
   } else {
     toast.error(result.message)

@@ -5,6 +5,7 @@ const {
 } = require('../models');
 const { Op } = require('sequelize');
 const { getKeirbanFilter } = require('../middleware/auth');
+const { STATUS_TANPA_TL } = require('../utils/statusRekomendasi');
 
 // ═══════════════════════════════════════════
 // HELPER — rantai relasi dengan INNER JOIN di setiap tingkat.
@@ -134,18 +135,19 @@ const getDashboard = async (req, res) => {
     // Rekomendasi yang hampir lewat batas waktu (dalam 7 hari ke depan, termasuk hari ini)
     const hampirJatuhTempo = await Rekomendasi.count({
       where: {
-        status: { [Op.ne]: 'Selesai' },
+        status: { [Op.notIn]: ['Selesai', STATUS_TANPA_TL] },
         batas_waktu_tl: { [Op.between]: [tanggalLokal(0), tanggalLokal(7)] }
       },
       include: [rantaiTemuan(pkptWhere)]
     });
 
     // Format rekomendasi stats
-    const rekStats = { belum: 0, dalam_proses: 0, selesai: 0 };
+    const rekStats = { belum: 0, dalam_proses: 0, selesai: 0, tanpa_tl: 0 };
     rekomendasiStats.forEach((r) => {
       if (r.status === 'Belum Ditindaklanjuti') rekStats.belum = parseInt(r.total);
       if (r.status === 'Dalam Proses') rekStats.dalam_proses = parseInt(r.total);
       if (r.status === 'Selesai') rekStats.selesai = parseInt(r.total);
+      if (r.status === STATUS_TANPA_TL) rekStats.tanpa_tl = parseInt(r.total);
     });
     rekStats.total = rekStats.belum + rekStats.dalam_proses + rekStats.selesai;
 
@@ -214,6 +216,7 @@ const getDashboard = async (req, res) => {
         'adalah_tgr',
         [sequelize.fn('COUNT', sequelize.col('Rekomendasi.id')), 'total']
       ],
+      where: { status: { [Op.ne]: STATUS_TANPA_TL } },
       include: [rantaiTemuan(pkptWhere)],
       group: ['adalah_tgr'],
       raw: true
@@ -227,6 +230,7 @@ const getDashboard = async (req, res) => {
     // Progress Bukti TL (persentase rekomendasi yang sudah ada bukti TL diterima)
     const rekomendasiBuktiRaw = await Rekomendasi.findAll({
       attributes: ['id'],
+      where: { status: { [Op.ne]: STATUS_TANPA_TL } },
       include: [
         rantaiTemuan(pkptWhere),
         {
@@ -400,7 +404,7 @@ const getAlertTL = async (req, res) => {
     // Sudah terlambat (batas waktu sebelum hari ini)
     const rekomendasiTerlambat = await Rekomendasi.findAll({
       where: {
-        status: { [Op.ne]: 'Selesai' },
+        status: { [Op.notIn]: ['Selesai', STATUS_TANPA_TL] },
         batas_waktu_tl: { [Op.lt]: tanggalLokal(0) }
       },
       include: [rantaiTemuan(pkptWhere, true)],
@@ -415,7 +419,7 @@ const getAlertTL = async (req, res) => {
     // Akan jatuh tempo (H-3, termasuk hari ini)
     const rekomendasiAkanJatuhTempo = await Rekomendasi.findAll({
       where: {
-        status: { [Op.ne]: 'Selesai' },
+        status: { [Op.notIn]: ['Selesai', STATUS_TANPA_TL] },
         batas_waktu_tl: { [Op.between]: [tanggalLokal(0), tanggalLokal(3)] }
       },
       include: [rantaiTemuan(pkptWhere, true)],
@@ -474,7 +478,10 @@ const getProgressKeirbanan = async (req, res) => {
       });
 
       // Rekomendasi
-      const totalRek = await Rekomendasi.count({ include: [rantaiTemuan(where)] });
+      const totalRek = await Rekomendasi.count({
+        where: { status: { [Op.ne]: STATUS_TANPA_TL } },
+        include: [rantaiTemuan(where)]
+      });
       const rekSelesai = await Rekomendasi.count({
         where: { status: 'Selesai' },
         include: [rantaiTemuan(where)]
@@ -579,7 +586,8 @@ const getMonitoringTable = async (req, res) => {
       const statusTL = {
         selesai: rekomendasis.filter(r => r.status === 'Selesai').length,
         dalam_proses: rekomendasis.filter(r => r.status === 'Dalam Proses').length,
-        belum: rekomendasis.filter(r => r.status === 'Belum Ditindaklanjuti').length
+        belum: rekomendasis.filter(r => r.status === 'Belum Ditindaklanjuti').length,
+        tanpa_tl: rekomendasis.filter(r => r.status === STATUS_TANPA_TL).length
       };
 
       return {
@@ -589,7 +597,7 @@ const getMonitoringTable = async (req, res) => {
         tahun_pkpt: p.pkpt.tahun,
         ada_lhp: (p.dokumens || []).length > 0,
         jumlah_temuan: temuans.length,
-        jumlah_rekomendasi: rekomendasis.length,
+        jumlah_rekomendasi: rekomendasis.length - statusTL.tanpa_tl,
         status_tindak_lanjut: statusTL,
         jumlah_tindak_lanjut: tindakLanjuts.length,
         jumlah_bukti_tl: new Set(buktis.map(b => b.id)).size

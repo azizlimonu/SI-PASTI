@@ -79,7 +79,7 @@
                 >{{ rek.status }}</span
               >
               <span
-                v-if="rek.batas_waktu_tl && isLewatBatas(rek.batas_waktu_tl) && rek.status !== 'Selesai'"
+                v-if="rek.batas_waktu_tl && isLewatBatas(rek.batas_waktu_tl) && !['Selesai', 'Tidak Perlu TL'].includes(rek.status)"
                 class="badge badge-red"
               >
                 ⚠ Terlambat
@@ -117,7 +117,7 @@
               >
                 Batas:
                 <strong
-                  :style="{ color: isLewatBatas(rek.batas_waktu_tl) && rek.status !== 'Selesai' ? '#f87171' : 'var(--text-secondary)' }"
+                  :style="{ color: isLewatBatas(rek.batas_waktu_tl) && !['Selesai', 'Tidak Perlu TL'].includes(rek.status) ? '#f87171': 'var(--text-secondary)' }"
                 >
                   {{ formatDate(rek.batas_waktu_tl) }}
                 </strong>

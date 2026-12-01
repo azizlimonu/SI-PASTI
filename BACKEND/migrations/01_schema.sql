@@ -167,7 +167,7 @@ CREATE TABLE `rekomendasis` (
   `nilai_temuan` decimal(15,2) DEFAULT NULL,
   `nilai_terlunasi` decimal(15,2) DEFAULT 0.00,
   `batas_waktu_tl` date DEFAULT NULL,
-  `status` enum('Belum Ditindaklanjuti','Dalam Proses','Selesai') DEFAULT 'Belum Ditindaklanjuti',
+   `status` enum('Belum Ditindaklanjuti','Dalam Proses','Selesai','Tidak Perlu TL') DEFAULT 'Belum Ditindaklanjuti',
   `created_by` int(11) DEFAULT NULL,
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,

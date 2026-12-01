@@ -1,14 +1,15 @@
 const {
   BuktiTL, TindakLanjutBukti, TindakLanjut,
   Rekomendasi, Temuan, DokumenPenugasan, Penugasan, Pkpt,
-  User, sequelize
+  User, SetoranTgr, sequelize
 } = require('../models');
 const {
-  bolehAkses, keirbananDariTL, bolehAksesBukti, bolehUbahBukti, whereBuktiBoleh,
+  bolehAkses, keirbananDariTL, bolehAksesBukti, keirbananDariRekomendasi, bolehUbahBukti, whereBuktiBoleh,
   tolakAkses, PESAN_BUKTI_BERSAMA
 } = require('../utils/akses');
 const writeLog = require('../utils/writelog');
 const fs = require('fs');
+const path = require('path');
 const { sendFileDownload } = require('../utils/downloadFile');
 
 // ═══════════════════════════════════════════
@@ -80,7 +81,10 @@ const getAllBukti = async (req, res) => {
 const uploadBukti = async (req, res) => {
   const transaction = await sequelize.transaction();
   try {
-    const { judul_bukti, keterangan, tindak_lanjut_id, link_bukti } = req.body;
+    const {
+      judul_bukti, keterangan, tindak_lanjut_id, link_bukti,
+      setoran_rekomendasi_id, setoran_jumlah, setoran_tanggal, setoran_keterangan
+    } = req.body;
     const user = req.user;
 
     if (!judul_bukti) {
@@ -120,6 +124,33 @@ const uploadBukti = async (req, res) => {
       }
     }
 
+    // Setoran TGR (opsional): dicatat sekaligus dengan bukti ini, memakai file/link yang sama
+    const catatSetoran = setoran_jumlah !== undefined && String(setoran_jumlah).trim() !== '';
+    let rekSetoran = null;
+    if (catatSetoran) {
+      const tolak = async (status, message) => {
+        await transaction.rollback();
+        hapusUpload();
+        return res.status(status).json({ success: false, message });
+      };
+      if (!(parseFloat(setoran_jumlah) > 0) || !setoran_tanggal || !setoran_rekomendasi_id) {
+        return tolak(400, 'Setoran TGR: rekomendasi, jumlah (lebih dari 0), dan tanggal setor wajib diisi.');
+      }
+      rekSetoran = await Rekomendasi.findByPk(setoran_rekomendasi_id, { transaction });
+      if (!rekSetoran) return tolak(404, 'Rekomendasi tidak ditemukan.');
+      if (!rekSetoran.adalah_tgr) return tolak(400, 'Setoran hanya berlaku untuk rekomendasi TGR.');
+      if (!bolehAkses(user, await keirbananDariRekomendasi(rekSetoran.id))) {
+        await transaction.rollback();
+        hapusUpload();
+        return tolakAkses(res, user);
+      }
+      const cocok = await TindakLanjut.count({
+        where: { id: tlTujuan, rekomendasi_id: rekSetoran.id },
+        transaction
+      });
+      if (!cocok) return tolak(400, 'Rekomendasi setoran harus sesuai dengan tindak lanjut yang dipilih.');
+    }
+
     // Buat master bukti
     const bukti = await BuktiTL.create({
       judul_bukti,
@@ -143,6 +174,35 @@ const uploadBukti = async (req, res) => {
       }
     }
 
+    // Catat setoran TGR (jika diisi): progress TGR (terlunasi, sisa, status) ikut terhitung
+    if (rekSetoran) {
+      let filePathSetoran = null;
+      if (req.file) {
+        // Salinan file bukti sebagai bukti setor, supaya tetap ada walau bukti TL dihapus
+        filePathSetoran = path.join(
+          path.dirname(req.file.path),
+          'SETORAN-' + path.basename(req.file.path).replace(/^BUKTI-/, '')
+        );
+        fs.copyFileSync(req.file.path, filePathSetoran);
+      }
+      const jumlah = parseFloat(setoran_jumlah);
+      await SetoranTgr.create({
+        rekomendasi_id: rekSetoran.id,
+        jumlah_setoran: jumlah,
+        tanggal_setor: setoran_tanggal,
+        keterangan: setoran_keterangan || null,
+        file_path: filePathSetoran,
+        link_bukti: link_bukti || null,
+        created_by: user.id
+      }, { transaction });
+
+      const nilaiTerlunasiBaru = parseFloat(rekSetoran.nilai_terlunasi || 0) + jumlah;
+      const statusBaru = nilaiTerlunasiBaru >= parseFloat(rekSetoran.nilai_temuan || 0)
+        ? 'Selesai'
+        : (rekSetoran.status === 'Belum Ditindaklanjuti' ? 'Dalam Proses' : rekSetoran.status);
+      await rekSetoran.update({ nilai_terlunasi: nilaiTerlunasiBaru, status: statusBaru }, { transaction });
+    }
+
     await transaction.commit();
 
     await writeLog(
@@ -153,6 +213,16 @@ const uploadBukti = async (req, res) => {
       judul_bukti,
       user.keirbanan
     );
+    if (rekSetoran) {
+      await writeLog(
+        user.id,
+        user.nama,
+        'Tambah Setoran TGR',
+        'Rekomendasi',
+        `${rekSetoran.ditujukan_kepada} — Setoran Rp ${parseFloat(setoran_jumlah).toLocaleString('id-ID')}`,
+        user.keirbanan
+      );
+    }
 
     return res.status(201).json({
       success: true,

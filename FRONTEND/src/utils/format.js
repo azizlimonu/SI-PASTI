@@ -53,7 +53,8 @@ export const statusRekomendasiColor = (status) => {
   const map = {
     'Belum Ditindaklanjuti': 'red',
     'Dalam Proses': 'yellow',
-    'Selesai': 'green'
+    'Selesai': 'green',
+    'Tidak Perlu TL': 'blue'
   }
   return map[status] || 'gray'
 }

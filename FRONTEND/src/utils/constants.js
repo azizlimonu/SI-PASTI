@@ -82,6 +82,7 @@ export const BADGE_COLOR = {
   'Belum Ditindaklanjuti': 'red',
   'Dalam Proses': 'yellow',
   'Selesai': 'green',
+  'Tidak Perlu TL': 'blue',
   // Status penerimaan TL
   'Diterima': 'green',
   'Sebagian Diterima': 'yellow',

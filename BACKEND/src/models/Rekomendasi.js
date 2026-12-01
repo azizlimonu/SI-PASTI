@@ -22,7 +22,7 @@ const Rekomendasi = sequelize.define('Rekomendasi', {
   },
   batas_waktu_tl: { type: DataTypes.DATEONLY, allowNull: true },
   status: {
-    type: DataTypes.ENUM('Belum Ditindaklanjuti', 'Dalam Proses', 'Selesai'),
+    type: DataTypes.ENUM('Belum Ditindaklanjuti', 'Dalam Proses', 'Selesai', 'Tidak Perlu TL'),
     defaultValue: 'Belum Ditindaklanjuti'
   },
   created_by: { type: DataTypes.INTEGER, allowNull: true }

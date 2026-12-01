@@ -6,6 +6,7 @@ const {
 const writeLog = require('../utils/writelog');
 const { Op } = require('sequelize');
 const { getKeirbanFilter } = require('../middleware/auth');
+const { STATUS_TANPA_TL } = require('../utils/statusRekomendasi');
 
 // ═══════════════════════════════════════════
 // GET ALL PIHAK
@@ -200,6 +201,9 @@ const getPihakById = async (req, res) => {
     const totalDalamProses = pihak.rekomendasis.filter(
       r => r.status === 'Dalam Proses'
     ).length;
+    const totalTanpaTl = pihak.rekomendasis.filter(
+      r => r.status === STATUS_TANPA_TL
+    ).length;
 
     // Hitung nilai TGR
     const totalNilaiTGR = pihak.rekomendasis
@@ -218,6 +222,7 @@ const getPihakById = async (req, res) => {
           selesai: totalSelesai,
           dalam_proses: totalDalamProses,
           belum_ditindaklanjuti: totalBelum,
+          tanpa_tl: totalTanpaTl,
           total_nilai_tgr: totalNilaiTGR,
           total_terlunasi: totalTerlunasi,
           sisa_tgr: totalNilaiTGR - totalTerlunasi
@@ -544,6 +549,10 @@ const cekSKTJM = async (req, res) => {
         status: rek.status,
         tindak_lanjut: rek.tindakLanjuts
       };
+
+      if (rek.status === STATUS_TANPA_TL) {
+        continue; // tidak ada kewajiban tindak lanjut, tidak mempengaruhi status SKTJM
+      }
 
       if (rek.status === 'Selesai') {
         selesai.push(info);
