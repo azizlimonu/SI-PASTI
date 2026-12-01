@@ -70,6 +70,16 @@ const router = createRouter({
           component: () => import('@/views/analitik/AnalitikView.vue')
         },
         {
+          path: 'unduh/:tipe/:id',
+          name: 'unduh',
+          component: () => import('@/views/unduh/UnduhView.vue')
+        },
+        {
+          path: 'piutang-tgr',
+          name: 'piutang-tgr',
+          component: () => import('@/views/piutang/PiutangTgrView.vue')
+        },
+        {
           path: 'sktjm',
           name: 'sktjm',
           component: () => import('@/views/monitoring/SktjmView.vue')
@@ -116,7 +126,9 @@ router.beforeEach((to, from, next) => {
   const auth = useAuthStore()
 
   if (to.meta.requiresGuest && auth.isLoggedIn) return next('/')
-  if (to.meta.requiresAuth && !auth.isLoggedIn) return next('/login')
+  if (to.meta.requiresAuth && !auth.isLoggedIn) {
+    return next({ path: '/login', query: { redirect: to.fullPath } })
+  }
   if (to.meta.requiresSuperAdmin && !auth.isSuperAdmin) return next('/')
   if (to.meta.requiresAdmin && !auth.isAdmin) return next('/')
   if (auth.isLoggedIn && auth.user?.firstLogin && to.name !== 'change-password') {

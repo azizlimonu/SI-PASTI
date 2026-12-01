@@ -245,11 +245,12 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import logoUrl from '@/assets/images/logo.png'
 
 const router = useRouter()
+const route = useRoute()
 const auth = useAuthStore()
 
 const form = ref({ nip: '', password: '' })
@@ -274,10 +275,13 @@ const handleLogin = async () => {
     return
   }
 
-  if (result.firstLogin) {
+    if (result.firstLogin) {
     router.push('/ganti-password')
   } else {
-    router.push('/')
+    // Kembali ke halaman yang dituju sebelum login (mis. link unduh dari Excel)
+    const tujuan = String(route.query.redirect || '')
+    const aman = tujuan.startsWith('/') && !tujuan.startsWith('//') && !tujuan.startsWith('/login')
+    router.push(aman ? tujuan : '/')
   }
 }
 

@@ -57,8 +57,10 @@ export const useFileDownload = () => {
       link.click()
       link.remove()
       window.URL.revokeObjectURL(blobUrl)
+      return true
     } catch (e) {
       toast.error((await messageFromError(e)) || 'Gagal mengunduh file. File mungkin tidak tersedia.')
+      return false
     }
   }
 

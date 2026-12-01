@@ -23,7 +23,10 @@ api.interceptors.response.use(
     if (error.response?.status === 401 && !isLoginRequest) {
       localStorage.removeItem('sipasti_token')
       localStorage.removeItem('sipasti_user')
-      window.location.href = '/login'
+      const balik = window.location.pathname + window.location.search
+      window.location.href = balik.startsWith('/login')
+        ? '/login'
+        : '/login?redirect=' + encodeURIComponent(balik)
     }
     return Promise.reject(error)
   }

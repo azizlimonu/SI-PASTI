@@ -308,6 +308,28 @@
             <span v-if="!isCollapsed">Cek SKTJM</span>
           </Transition>
         </RouterLink>
+
+        <RouterLink
+          to="/piutang-tgr"
+          class="sidebar-link"
+          :class="{ active: route.path === '/piutang-tgr' }"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            class="nav-icon"
+          >
+            <path
+              fill-rule="evenodd"
+              d="M4 4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H4Zm6 3.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z"
+              clip-rule="evenodd"
+            />
+          </svg>
+          <Transition name="fade-text">
+            <span v-if="!isCollapsed">Piutang TGR</span>
+          </Transition>
+        </RouterLink>
       </div>
 
       <!-- Master Pihak — superadmin & admin saja -->
